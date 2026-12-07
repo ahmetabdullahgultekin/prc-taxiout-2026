@@ -135,9 +135,8 @@ Detailed rationale and licence texts: `docs/external_data.md`.
 ## Verification
 
 ```bash
-PY=D:/prc-taxiout-2026/.venv/Scripts/python.exe
-$PY -m ruff check src tests scripts
-$PY -m pytest tests -q          # or: $PY scripts/verify.py, which runs every CI check
+python -m ruff check src tests scripts
+python -m pytest tests -q          # or: python scripts/verify.py, which runs every CI check
 ```
 
 `scripts/verify.py` is the real check runner here. It runs lint, the tests, and then the
@@ -169,28 +168,34 @@ cannot fall behind the workflow while looking like it covers it.
 
 ## Running it
 
+Python 3.11 or newer is required (`pyproject.toml`).
+
 ```bash
-python -m venv D:/prc-taxiout-2026/.venv
-PY=D:/prc-taxiout-2026/.venv/Scripts/python.exe
-$PY -m pip install -e ".[dev]"
+python -m venv .venv
+# Windows
+.venv\Scripts\activate
+# Linux / macOS
+source .venv/bin/activate
+
+python -m pip install -e ".[dev]"
 
 # external data (needs no competition data)
-$PY -m taxiout.adapters.metar_iem --start 2025-01-01 --end 2026-08-01     --out D:/prc-taxiout-2026/00_raw/metar.parquet
-$PY -m taxiout.adapters.airports --raw-dir D:/prc-taxiout-2026/00_raw
+python -m taxiout.adapters.metar_iem --start 2025-01-01 --end 2026-08-01 \
+    --out data/00_raw/metar.parquet
+python -m taxiout.adapters.airports --raw-dir data/00_raw
 
-# once the competition data has arrived
-$PY scripts/probe_data.py     --data-dir D:/prc-taxiout-2026   # data diagnosis
-$PY scripts/audit_data.py     --data-dir D:/prc-taxiout-2026   # data quality audit
-$PY scripts/cache_features.py --data-dir D:/prc-taxiout-2026   # build features once, reuse
-$PY scripts/train_baseline.py --data-dir D:/prc-taxiout-2026   # seasonal validation
-$PY scripts/run_ablation.py   --data-dir D:/prc-taxiout-2026   # feature family table
+# once the competition data has arrived; --data-dir is the directory containing 00_raw/
+python scripts/probe_data.py     --data-dir data   # data diagnosis
+python scripts/audit_data.py     --data-dir data   # data quality audit
+python scripts/cache_features.py --data-dir data   # build features once, reuse
+python scripts/train_baseline.py --data-dir data   # seasonal validation
+python scripts/run_ablation.py   --data-dir data   # feature family table
 
 # the submitted configuration
-$PY scripts/make_submission.py --data-dir D:/prc-taxiout-2026 --team vibrant-lollipop \
-    --learners xgboost,catboost --rounds 400 --seeds 1 --raw-target
-$PY scripts/submit.py --team vibrant-lollipop      # uploads, verifies, prints the score
+python scripts/make_submission.py --data-dir data --team vibrant-lollipop     --learners xgboost,catboost --rounds 400 --seeds 1 --raw-target
+python scripts/submit.py --team vibrant-lollipop      # uploads, verifies, prints the score
 
-$PY -m pytest tests -q
+python -m pytest tests -q
 ```
 
 `submit.py` rather than a bare `mc cp`: the alias for the OpenSky endpoint is `prc`, and `mc`
@@ -202,12 +207,13 @@ confirms the object is listed in the remote bucket afterwards.
 A synthetic fixture, to drive the pipes without the data:
 
 ```bash
-$PY tests/make_fixture.py --out D:/prc-taxiout-2026/99_fixture/00_raw
-$PY scripts/train_baseline.py --data-dir D:/prc-taxiout-2026/99_fixture --rounds 300
+python tests/make_fixture.py --out data/fixture/00_raw
+python scripts/train_baseline.py --data-dir data/fixture --rounds 300
 ```
 
-## Where the data lives
+## Data directory
 
-The code is in this repository (backed up through OneDrive). Data and models live under
-`D:/prc-taxiout-2026/`, because the C: drive has only 6% free space and a DRAM-less SSD whose
-write speed collapses. It can be changed with the `TAXIOUT_DATA_DIR` environment variable.
+The pipeline scripts (`probe_data.py`, `train_baseline.py`, `run_ablation.py`,
+`make_submission.py`) accept `--data-dir`, the directory that contains `00_raw/`. When the
+flag is omitted, `TAXIOUT_DATA_DIR` is used. Keep data and model outputs outside version
+control: `.gitignore` excludes `data/`, `*.parquet`, `*.pkl` and `*.joblib`.
